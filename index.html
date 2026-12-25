@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Трансляция экрана — WebRTC (PeerJS)</title>
+  <!-- Подключение Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Подключение PeerJS CDN -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- Шрифт Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #09090b;
+      color: #f4f4f5;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .glass-card {
+      background: rgba(24, 24, 27, 0.85);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(63, 63, 70, 0.6);
+    }
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+    .animate-pulse-dot {
+      animation: pulse-dot 1.8s ease-in-out infinite;
+    }
+    /* Плавное скрытие/показ секций */
+    .view-section {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    video {
+      background-color: #000;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between bg-gradient-to-br from-zinc-950 via-zinc-900 to-slate-950 text-zinc-100">
+
+  <!-- Уведомление (Toast) вместо alert() -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 hidden px-5 py-3 rounded-2xl bg-zinc-800 border border-zinc-600 text-sm font-medium text-white shadow-2xl transition-all duration-300 max-w-[90vw] text-center"></div>
+
+  <!-- Верхняя шапка -->
+  <header class="w-full max-w-4xl mx-auto px-4 pt-6 pb-2 flex items-center justify-between">
+    <button id="btn-home" class="flex items-center gap-2.5 group focus:outline-none">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/20 group-hover:scale-105 transition">
+        <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+          <line x1="8" y1="21" x2="16" y2="21"></line>
+          <line x1="12" y1="17" x2="12" y2="21"></line>
+        </svg>
+      </div>
+      <div class="text-left">
+        <div class="font-bold text-base leading-tight tracking-tight">ScreenShare</div>
+        <div class="text-[11px] text-zinc-400">WebRTC · PeerJS</div>
+      </div>
+    </button>
+
+    <button id="btn-back" class="hidden px-3.5 py-2 rounded-xl bg-zinc-800/80 hover:bg-zinc-700 border border-zinc-700 text-xs sm:text-sm font-medium text-zinc-200 transition flex items-center gap-1.5">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+      </svg>
+      На главную
+    </button>
+  </header>
+
+  <!-- Основной контент -->
+  <main class="flex-1 w-full max-w-4xl mx-auto px-4 py-6 flex flex-col justify-center">
+
+    <!-- ЭКРАН 1: ВЫБОР РОЛИ -->
+    <section id="view-home" class="view-section w-full">
+      <div class="text-center mb-8">
+        <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-white via-zinc-200 to-zinc-400 mb-3">
+          Трансляция экрана
+        </h1>
+        <p class="text-zinc-400 text-sm sm:text-base max-w-md mx-auto">
+          Передавайте экран или видео с одного устройства на другое прямо через браузер по короткому коду.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 max-w-2xl mx-auto">
+        <!-- Кнопка Отправитель -->
+        <button id="select-sender" class="glass-card rounded-3xl p-6 sm:p-8 text-left hover:border-blue-500/70 hover:bg-zinc-800/80 transition-all duration-200 group active:scale-[0.98] shadow-xl">
+          <div class="w-14 h-14 rounded-2xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
+            <svg class="w-7 h-7 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+            </svg>
+          </div>
+          <h2 class="text-xl font-bold text-white mb-2">Передать экран</h2>
+          <p class="text-sm text-zinc-400 leading-relaxed">
+            Отправитель. Создаст 6-значный код комнаты и начнёт трансляцию экрана или камеры.
+          </p>
+          <div class="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-blue-400 group-hover:translate-x-1 transition-transform">
+            Открыть отправитель
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </div>
+        </button>
+
+        <!-- Кнопка Приёмник -->
+        <button id="select-receiver" class="glass-card rounded-3xl p-6 sm:p-8 text-left hover:border-emerald-500/70 hover:bg-zinc-800/80 transition-all duration-200 group active:scale-[0.98] shadow-xl">
+          <div class="w-14 h-14 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
+            <svg class="w-7 h-7 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+          </div>
+          <h2 class="text-xl font-bold text-white mb-2">Смотреть экран</h2>
+          <p class="text-sm text-zinc-400 leading-relaxed">
+            Приёмник. Введите 6-значный код с другого устройства, чтобы открыть трансляцию.
+          </p>
+          <div class="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-400 group-hover:translate-x-1 transition-transform">
+            Открыть приёмник
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </div>
+        </button>
+      </div>
+    </section>
+
+    <!-- ЭКРАН 2: ОТПРАВИТЕЛЬ -->
+    <section id="view-sender" class="view-section hidden w-full max-w-2xl mx-auto">
+      <div class="glass-card rounded-3xl p-5 sm:p-7 shadow-2xl space-y-6">
+        <!-- Заголовок и статус -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-800">
+          <div>
+            <h2 class="text-xl font-bold text-white">Режим отправителя</h2>
+            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5">Введите этот код на принимающем устройстве</p>
+          </div>
+          <div id="sender-status-badge" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-300 self-start sm:self-auto">
+            <span id="sender-status-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse-dot"></span>
+            <span id="sender-status-text">Подключение к серверу…</span>
+          </div>
+        </div>
+
+        <!-- Блок с 6-значным кодом -->
+        <div class="bg-zinc-950/70 border border-zinc-800 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div class="text-center sm:text-left">
+            <div class="text-xs uppercase tracking-wider text-zinc-500 font-semibold mb-1">Код комнаты</div>
+            <div id="sender-code" class="text-3xl sm:text-4xl font-extrabold tracking-[0.22em] text-blue-400 font-mono select-all">
+              ------
+            </div>
+          </div>
+          <button id="btn-copy-code" class="w-full sm:w-auto px-5 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 active:scale-95 border border-zinc-700 text-sm font-semibold text-white transition flex items-center justify-center gap-2">
+            <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+            Копировать код
+          </button>
+        </div>
+
+        <!-- Кнопки управления трансляцией -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <button id="btn-start-screen" class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:scale-[0.98] text-white font-semibold text-sm sm:text-base shadow-lg shadow-blue-600/25 transition flex items-center justify-center gap-2">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+              <line x1="8" y1="21" x2="16" y2="21"></line>
+              <line x1="12" y1="17" x2="12" y2="21"></line>
+            </svg>
+            Начать трансляцию экрана
+          </button>
+
+          <button id="btn-start-camera" class="w-full py-3.5 px-5 rounded-2xl bg-zinc-800 hover:bg-zinc-700 active:scale-[0.98] border border-zinc-700 text-zinc-100 font-semibold text-sm sm:text-base transition flex items-center justify-center gap-2">
+            <svg class="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+            </svg>
+            Передать камеру
+          </button>
+        </div>
+
+        <button id="btn-stop-broadcast" class="hidden w-full py-3.5 px-5 rounded-2xl bg-red-600/90 hover:bg-red-500 active:scale-[0.98] text-white font-semibold text-sm sm:text-base transition flex items-center justify-center gap-2 shadow-lg shadow-red-600/20">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"></rect>
+          </svg>
+          Остановить трансляцию
+        </button>
+
+        <!-- Подсказка для iOS Safari -->
+        <div class="rounded-2xl bg-amber-500/10 border border-amber-500/25 p-4 flex items-start gap-3">
+          <svg class="w-5 h-5 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+          </svg>
+          <p class="text-xs sm:text-sm text-amber-100/90 leading-relaxed">
+            Если браузер на телефоне (iOS Safari) не поддерживает захват всего экрана кнопкой, вы можете передать видео с камеры или использовать бесплатное приложение <strong class="text-amber-300">AirDroid Cast / LetsView</strong> для полного захвата экрана.
+          </p>
+        </div>
+
+        <!-- Предпросмотр -->
+        <div id="sender-preview-wrapper" class="hidden space-y-2">
+          <div class="text-xs font-medium text-zinc-400 flex items-center justify-between">
+            <span>Предпросмотр отправляемого видео</span>
+            <span id="sender-source-label" class="text-blue-400"></span>
+          </div>
+          <div class="relative rounded-2xl overflow-hidden border border-zinc-800 bg-black aspect-video">
+            <video id="sender-preview" autoplay playsinline muted class="w-full h-full object-contain"></video>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ЭКРАН 3: ПРИЁМНИК -->
+    <section id="view-receiver" class="view-section hidden w-full max-w-3xl mx-auto">
+      <div class="glass-card rounded-3xl p-5 sm:p-7 shadow-2xl space-y-5">
+        <!-- Заголовок и статус -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-zinc-800">
+          <div>
+            <h2 class="text-xl font-bold text-white">Режим приёмника</h2>
+            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5">Введите 6-значный код с передающего устройства</p>
+          </div>
+          <div id="receiver-status-badge" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-800 border border-zinc-700 text-xs font-medium text-zinc-300 self-start sm:self-auto">
+            <span id="receiver-status-dot" class="w-2.5 h-2.5 rounded-full bg-zinc-500"></span>
+            <span id="receiver-status-text">Готов к подключению</span>
+          </div>
+        </div>
+
+        <!-- Форма ввода кода -->
+        <div id="receiver-connect-form" class="flex flex-col sm:flex-row gap-3">
+          <input
+            id="input-room-code"
+            type="text"
+            inputmode="numeric"
+            maxlength="6"
+            placeholder="000000"
+            class="flex-1 bg-zinc-950/80 border border-zinc-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 rounded-2xl px-5 py-3.5 text-center sm:text-left text-2xl font-mono font-bold tracking-[0.25em] text-white placeholder-zinc-600 outline-none transition"
+          />
+          <button id="btn-connect" class="sm:w-48 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-[0.98] text-white font-semibold text-base shadow-lg shadow-emerald-600/25 transition flex items-center justify-center gap-2">
+            Подключиться
+          </button>
+        </div>
+
+        <!-- Блок ошибок -->
+        <div id="receiver-error" class="hidden rounded-2xl bg-red-500/10 border border-red-500/30 p-4 text-sm text-red-200 flex items-center gap-2.5">
+          <svg class="w-5 h-5 text-red-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="8" x2="12" y2="12"></line>
+            <line x1="12" y1="16" x2="12.01" y2="16"></line>
+          </svg>
+          <span id="receiver-error-text"></span>
+        </div>
+
+        <!-- Видеоплеер -->
+        <div id="receiver-player-wrapper" class="hidden space-y-4">
+          <div id="video-container" class="relative rounded-2xl overflow-hidden border border-zinc-800 bg-black aspect-video flex items-center justify-center shadow-inner">
+            <video id="receiver-video" autoplay playsinline muted class="w-full h-full object-contain"></video>
+            <div id="receiver-waiting-overlay" class="absolute inset-0 bg-zinc-950/80 flex flex-col items-center justify-center gap-3 p-4 text-center">
+              <div class="w-8 h-8 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin"></div>
+              <p class="text-sm text-zinc-300">Ожидание видеопотока от отправителя…</p>
+            </div>
+          </div>
+
+          <!-- Панель кнопок под видео -->
+          <div class="flex flex-wrap items-center justify-center sm:justify-between gap-3">
+            <div class="flex items-center gap-2.5 w-full sm:w-auto">
+              <button id="btn-toggle-audio" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white transition flex items-center justify-center gap-2">
+                <svg id="icon-muted" class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+                </svg>
+                <span id="audio-btn-text">Включить звук</span>
+              </button>
+
+              <button id="btn-fullscreen" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-sm font-medium text-white transition flex items-center justify-center gap-2">
+                <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                </svg>
+                На весь экран
+              </button>
+            </div>
+
+            <button id="btn-disconnect" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-red-600/90 hover:bg-red-500 text-sm font-semibold text-white transition flex items-center justify-center gap-2">
+              Отключиться
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Подвал -->
+  <footer class="w-full max-w-4xl mx-auto px-4 py-4 text-center text-xs text-zinc-500">
+    Прямое P2P-соединение через WebRTC · Для работы захвата экрана требуется HTTPS или localhost
+  </footer>
+
+  <script>
+    // Конфигурация STUN-серверов Google для надёжного прохождения NAT
+    const PEER_CONFIG = {
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' }
+        ]
+      }
+    };
+
+    const ID_PREFIX = 'scrmirror-'; // Префикс для уникальности ID на публичном сервере PeerJS
+
+    // Состояние приложения
+    let currentRole = null; // 'sender' | 'receiver' | null
+    let peer = null;
+    let roomCode = '';
+    let localStream = null;
+    let currentCall = null;
+    let dataConn = null;
+    let activeReceiverId = null;
+
+    // Элементы интерфейса
+    const viewHome = document.getElementById('view-home');
+    const viewSender = document.getElementById('view-sender');
+    const viewReceiver = document.getElementById('view-receiver');
+    const btnBack = document.getElementById('btn-back');
+    const btnHome = document.getElementById('btn-home');
+    const toastEl = document.getElementById('toast');
+
+    // Элементы отправителя
+    const senderCodeEl = document.getElementById('sender-code');
+    const senderStatusText = document.getElementById('sender-status-text');
+    const senderStatusDot = document.getElementById('sender-status-dot');
+    const btnCopyCode = document.getElementById('btn-copy-code');
+    const btnStartScreen = document.getElementById('btn-start-screen');
+    const btnStartCamera = document.getElementById('btn-start-camera');
+    const btnStopBroadcast = document.getElementById('btn-stop-broadcast');
+    const senderPreviewWrapper = document.getElementById('sender-preview-wrapper');
+    const senderPreview = document.getElementById('sender-preview');
+    const senderSourceLabel = document.getElementById('sender-source-label');
+
+    // Элементы приёмника
+    const inputRoomCode = document.getElementById('input-room-code');
+    const btnConnect = document.getElementById('btn-connect');
+    const receiverStatusText = document.getElementById('receiver-status-text');
+    const receiverStatusDot = document.getElementById('receiver-status-dot');
+    const receiverError = document.getElementById('receiver-error');
+    const receiverErrorText = document.getElementById('receiver-error-text');
+    const receiverConnectForm = document.getElementById('receiver-connect-form');
+    const receiverPlayerWrapper = document.getElementById('receiver-player-wrapper');
+    const receiverVideo = document.getElementById('receiver-video');
+    const receiverWaitingOverlay = document.getElementById('receiver-waiting-overlay');
+    const videoContainer = document.getElementById('video-container');
+    const btnToggleAudio = document.getElementById('btn-toggle-audio');
+    const audioBtnText = document.getElementById('audio-btn-text');
+    const btnFullscreen = document.getElementById('btn-fullscreen');
+    const btnDisconnect = document.getElementById('btn-disconnect');
+
+    // --- Утилиты ---
+    let toastTimer = null;
+    function showToast(message, duration = 3000) {
+      toastEl.textContent = message;
+      toastEl.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastEl.classList.add('hidden');
+      }, duration);
+    }
+
+    function generateSixDigitCode() {
+      return Math.floor(100000 + Math.random() * 900000).toString();
+    }
+
+    function setSenderStatus(text, colorClass, pulse = true) {
+      senderStatusText.textContent = text;
+      senderStatusDot.className = `w-2.5 h-2.5 rounded-full ${colorClass} ${pulse ? 'animate-pulse-dot' : ''}`;
+    }
+
+    function setReceiverStatus(text, colorClass, pulse = false) {
+      receiverStatusText.textContent = text;
+      receiverStatusDot.className = `w-2.5 h-2.5 rounded-full ${colorClass} ${pulse ? 'animate-pulse-dot' : ''}`;
+    }
+
+    function showReceiverError(msg) {
+      receiverErrorText.textContent = msg;
+      receiverError.classList.remove('hidden');
+    }
+
+    function hideReceiverError() {
+      receiverError.classList.add('hidden');
+    }
+
+    // Копирование текста через execCommand (работает в iframe и на мобильных)
+    function copyTextToClipboard(text) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        showToast('Код скопирован: ' + text);
+      } catch (err) {
+        showToast('Не удалось скопировать код');
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // --- Навигация ---
+    function switchView(role) {
+      cleanupAll();
+      currentRole = role;
+
+      viewHome.classList.add('hidden');
+      viewSender.classList.add('hidden');
+      viewReceiver.classList.add('hidden');
+
+      if (role === 'sender') {
+        viewSender.classList.remove('hidden');
+        btnBack.classList.remove('hidden');
+        initSender();
+      } else if (role === 'receiver') {
+        viewReceiver.classList.remove('hidden');
+        btnBack.classList.remove('hidden');
+        initReceiverUI();
+      } else {
+        viewHome.classList.remove('hidden');
+        btnBack.classList.add('hidden');
+      }
+    }
+
+    function cleanupAll() {
+      stopLocalStream();
+      if (currentCall) {
+        try { currentCall.close(); } catch (e) {}
+        currentCall = null;
+      }
+      if (dataConn) {
+        try { dataConn.close(); } catch (e) {}
+        dataConn = null;
+      }
+      if (peer) {
+        try { peer.destroy(); } catch (e) {}
+        peer = null;
+      }
+      activeReceiverId = null;
+      receiverVideo.srcObject = null;
+    }
+
+    // --- ЛОГИКА ОТПРАВИТЕЛЯ ---
+    function initSender() {
+      roomCode = generateSixDigitCode();
+      senderCodeEl.textContent = roomCode;
+      setSenderStatus('Подключение к серверу…', 'bg-amber-400', true);
+
+      // Создаём Peer с ID вида scrmirror-123456
+      peer = new Peer(ID_PREFIX + roomCode, PEER_CONFIG);
+
+      peer.on('open', () => {
+        setSenderStatus('Ожидание подключения приёмника…', 'bg-amber-400', true);
+      });
+
+      peer.on('connection', (conn) => {
+        dataConn = conn;
+        activeReceiverId = conn.peer;
+
+        conn.on('open', () => {
+          showToast('Приёмник подключился!');
+          if (localStream) {
+            callReceiver(activeReceiverId);
+            setSenderStatus('Трансляция идёт', 'bg-emerald-400', true);
+          } else {
+            setSenderStatus('Приёмник готов. Нажмите «Начать трансляцию»', 'bg-blue-400', true);
+          }
+        });
+
+        conn.on('close', () => {
+          if (activeReceiverId === conn.peer) {
+            activeReceiverId = null;
+            setSenderStatus('Ожидание подключения приёмника…', 'bg-amber-400', true);
+            showToast('Приёмник отключился');
+          }
+        });
+      });
+
+      peer.on('error', (err) => {
+        console.error('PeerJS Sender Error:', err);
+        if (err.type === 'unavailable-id') {
+          // Если код случайно занят, пересоздаём новый
+          peer.destroy();
+          initSender();
+        } else {
+          setSenderStatus('Ошибка связи с сервером', 'bg-red-500', false);
+          showToast('Ошибка PeerJS: ' + (err.message || err.type));
+        }
+      });
+    }
+
+    function callReceiver(receiverPeerId) {
+      if (!peer || !localStream || !receiverPeerId) return;
+      if (currentCall) {
+        try { currentCall.close(); } catch (e) {}
+      }
+      currentCall = peer.call(receiverPeerId, localStream);
+      currentCall.on('close', () => {
+        currentCall = null;
+      });
+      currentCall.on('error', (err) => {
+        console.error('Call error:', err);
+      });
+    }
+
+    function handleStreamStarted(stream, sourceName) {
+      stopLocalStream();
+      localStream = stream;
+
+      // Показываем предпросмотр
+      senderPreview.srcObject = stream;
+      senderPreviewWrapper.classList.remove('hidden');
+      senderSourceLabel.textContent = sourceName;
+      btnStopBroadcast.classList.remove('hidden');
+
+      // Если пользователь нажал «Остановить показ» в системном интерфейсе браузера
+      const videoTrack = stream.getVideoTracks()[0];
+      if (videoTrack) {
+        videoTrack.onended = () => {
+          stopLocalStream();
+          showToast('Трансляция остановлена');
+        };
+      }
+
+      if (activeReceiverId) {
+        callReceiver(activeReceiverId);
+        setSenderStatus('Трансляция идёт', 'bg-emerald-400', true);
+      } else {
+        setSenderStatus('Трансляция готова — ожидание приёмника…', 'bg-blue-400', true);
+      }
+    }
+
+    function stopLocalStream() {
+      if (localStream) {
+        localStream.getTracks().forEach((track) => track.stop());
+        localStream = null;
+      }
+      if (currentCall) {
+        try { currentCall.close(); } catch (e) {}
+        currentCall = null;
+      }
+      senderPreview.srcObject = null;
+      senderPreviewWrapper.classList.add('hidden');
+      btnStopBroadcast.classList.add('hidden');
+
+      if (currentRole === 'sender') {
+        if (activeReceiverId) {
+          setSenderStatus('Приёмник подключён (поток остановлен)', 'bg-blue-400', false);
+        } else {
+          setSenderStatus('Ожидание подключения приёмника…', 'bg-amber-400', true);
+        }
+      }
+    }
+
+    async function startScreenShare() {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+        showToast('Ваш браузер не поддерживает захват экрана (getDisplayMedia). Попробуйте кнопку «Передать камеру».', 5000);
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getDisplayMedia({
+          video: { cursor: 'always' },
+          audio: true
+        });
+        handleStreamStarted(stream, 'Экран');
+      } catch (err) {
+        if (err.name !== 'NotAllowedError') {
+          showToast('Не удалось захватить экран: ' + err.message);
+        }
+      }
+    }
+
+    async function startCameraShare() {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        showToast('Доступ к камере не поддерживается этим браузером.');
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment' },
+          audio: true
+        });
+        handleStreamStarted(stream, 'Камера');
+      } catch (err) {
+        showToast('Не удалось получить доступ к камере: ' + (err.message || err.name));
+      }
+    }
+
+    // --- ЛОГИКА ПРИЁМНИКА ---
+    function initReceiverUI() {
+      hideReceiverError();
+      receiverConnectForm.classList.remove('hidden');
+      receiverPlayerWrapper.classList.add('hidden');
+      receiverWaitingOverlay.classList.remove('hidden');
+      setReceiverStatus('Готов к подключению', 'bg-zinc-500', false);
+      inputRoomCode.value = '';
+    }
+
+    function connectToSender() {
+      const code = inputRoomCode.value.replace(/\D/g, '').trim();
+      if (code.length !== 6) {
+        showReceiverError('Введите корректный 6-значный цифровой код.');
+        return;
+      }
+
+      hideReceiverError();
+      btnConnect.disabled = true;
+      btnConnect.classList.add('opacity-60');
+      setReceiverStatus('Подключение…', 'bg-amber-400', true);
+
+      if (peer) {
+        try { peer.destroy(); } catch (e) {}
+      }
+
+      peer = new Peer(PEER_CONFIG);
+
+      peer.on('open', () => {
+        const targetId = ID_PREFIX + code;
+        dataConn = peer.connect(targetId, { reliable: true });
+
+        dataConn.on('open', () => {
+          btnConnect.disabled = false;
+          btnConnect.classList.remove('opacity-60');
+          receiverConnectForm.classList.add('hidden');
+          receiverPlayerWrapper.classList.remove('hidden');
+          receiverWaitingOverlay.classList.remove('hidden');
+          setReceiverStatus('Подключено (ожидание видео)', 'bg-blue-400', true);
+        });
+
+        dataConn.on('close', () => {
+          showReceiverError('Соединение с отправителем было разорвано.');
+          setReceiverStatus('Отключено', 'bg-red-500', false);
+          receiverPlayerWrapper.classList.add('hidden');
+          receiverConnectForm.classList.remove('hidden');
+          btnConnect.disabled = false;
+          btnConnect.classList.remove('opacity-60');
+        });
+      });
+
+      // Входящий видеопоток от отправителя
+      peer.on('call', (call) => {
+        currentCall = call;
+        call.answer(); // Приёмник только принимает поток
+        call.on('stream', (remoteStream) => {
+          receiverVideo.srcObject = remoteStream;
+          receiverWaitingOverlay.classList.add('hidden');
+          setReceiverStatus('Трансляция идёт', 'bg-emerald-400', true);
+          receiverVideo.play().catch(() => {});
+        });
+        call.on('close', () => {
+          receiverWaitingOverlay.classList.remove('hidden');
+          setReceiverStatus('Поток остановлен', 'bg-amber-400', false);
+        });
+      });
+
+      peer.on('error', (err) => {
+        console.error('PeerJS Receiver Error:', err);
+        btnConnect.disabled = false;
+        btnConnect.classList.remove('opacity-60');
+        setReceiverStatus('Ошибка', 'bg-red-500', false);
+        if (err.type === 'peer-unavailable') {
+          showReceiverError('Комната с таким кодом не найдена. Проверьте код и убедитесь, что отправитель открыт.');
+        } else {
+          showReceiverError('Ошибка подключения: ' + (err.message || err.type));
+        }
+      });
+    }
+
+    function disconnectReceiver() {
+      cleanupAll();
+      initReceiverUI();
+      showToast('Вы отключились от трансляции');
+    }
+
+    // --- Обработчики событий ---
+    document.getElementById('select-sender').addEventListener('click', () => switchView('sender'));
+    document.getElementById('select-receiver').addEventListener('click', () => switchView('receiver'));
+    btnBack.addEventListener('click', () => switchView(null));
+    btnHome.addEventListener('click', () => switchView(null));
+
+    btnCopyCode.addEventListener('click', () => {
+      if (roomCode) copyTextToClipboard(roomCode);
+    });
+    btnStartScreen.addEventListener('click', startScreenShare);
+    btnStartCamera.addEventListener('click', startCameraShare);
+    btnStopBroadcast.addEventListener('click', stopLocalStream);
+
+    btnConnect.addEventListener('click', connectToSender);
+    inputRoomCode.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') connectToSender();
+    });
+    btnDisconnect.addEventListener('click', disconnectReceiver);
+
+    // Включение/выключение звука
+    btnToggleAudio.addEventListener('click', () => {
+      receiverVideo.muted = !receiverVideo.muted;
+      audioBtnText.textContent = receiverVideo.muted ? 'Включить звук' : 'Выключить звук';
+    });
+
+    // Полноэкранный режим
+    btnFullscreen.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        if (videoContainer.requestFullscreen) {
+          videoContainer.requestFullscreen().catch(() => {});
+        } else if (receiverVideo.webkitEnterFullscreen) {
+          receiverVideo.webkitEnterFullscreen(); // Для iOS Safari
+        }
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    });
+  </script>
+</body>
+</html>
